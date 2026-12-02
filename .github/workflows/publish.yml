@@ -126,10 +126,10 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
           NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN || github.token }}
         run: |
-          PACKAGE_DIR=$(basename "$PACKAGE_PATH")
           PACKAGE_NAME=$(node -p "require('./$PACKAGE_PATH/package.json').name")
-          REPOSITORY=$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
-          IMAGE="ghcr.io/${REPOSITORY}-${PACKAGE_DIR}-storybook"
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          IMAGE_NAME="${PACKAGE_NAME#@*/}-storybook"
+          IMAGE="ghcr.io/${OWNER}/${IMAGE_NAME}"
 
           echo "🐳 Building and pushing $IMAGE:$VERSION..."
 
@@ -149,7 +149,7 @@ jobs:
           docker push "$IMAGE:$VERSION"
           docker push "$IMAGE:latest"
 
-          STORYBOOK_TARGET="${PACKAGE_DIR}-storybook"
+          STORYBOOK_TARGET="$IMAGE_NAME"
 
           echo "🚀 Dispatching deploy event for $STORYBOOK_TARGET@$VERSION..."
 
@@ -167,9 +167,10 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
           NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN || github.token }}
         run: |
-          APP=$(basename "$PACKAGE_PATH")
-          REPOSITORY=$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
-          IMAGE="ghcr.io/${REPOSITORY}-${APP}"
+          PACKAGE_NAME=$(node -p "require('./$PACKAGE_PATH/package.json').name")
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          IMAGE_NAME="${PACKAGE_NAME#@*/}"
+          IMAGE="ghcr.io/${OWNER}/${IMAGE_NAME}"
 
           echo "🐳 Building and pushing $IMAGE:$VERSION..."
 
@@ -179,7 +180,8 @@ jobs:
 
           docker build \
             --secret id=npm_token,src="$TOKEN_FILE" \
-            --build-arg APP_NAME="$APP" \
+            --build-arg PACKAGE_NAME="$PACKAGE_NAME" \
+            --build-arg PACKAGE_PATH="$PACKAGE_PATH" \
             -f Dockerfile \
             -t "$IMAGE:$VERSION" \
             -t "$IMAGE:latest" \
@@ -188,11 +190,11 @@ jobs:
           docker push "$IMAGE:$VERSION"
           docker push "$IMAGE:latest"
 
-          echo "🚀 Dispatching deploy event for $APP@$VERSION..."
+          echo "🚀 Dispatching deploy event for $IMAGE_NAME@$VERSION..."
 
           curl --fail --show-error \
             -X POST \
             -H "Authorization: Bearer ${{ github.token }}" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${{ github.repository }}/dispatches" \
-            -d "{\"event_type\":\"deploy\",\"client_payload\":{\"app\":\"$APP\",\"version\":\"$VERSION\"}}"
+            -d "{\"event_type\":\"deploy\",\"client_payload\":{\"app\":\"$IMAGE_NAME\",\"version\":\"$VERSION\"}}"
