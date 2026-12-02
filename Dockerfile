@@ -22,14 +22,15 @@ RUN npm install -g turbo@2.10.8
 # =============================
 FROM base AS prune
 
-# Name of the app to prune
-ARG APP_NAME
+# npm name of the app to prune, e.g. "text-case-converter" - turbo prune
+# requires the package.json "name" field here, not a workspace path
+ARG PACKAGE_NAME
 
 # Copy the entire repo (required for Turbo prune)
 COPY . .
 
 # Prune the repo for the selected app
-RUN turbo prune ${APP_NAME} --docker
+RUN turbo prune ${PACKAGE_NAME} --docker
 
 
 # =============================
@@ -58,11 +59,11 @@ RUN --mount=type=secret,id=npm_token,required=false \
 # Copy pruned full source code
 COPY --from=prune /app/out/full/ ./
 
-# Name of the app to build
-ARG APP_NAME
+# npm name of the app to build, e.g. "text-case-converter"
+ARG PACKAGE_NAME
 
 # Build the selected app with Turbo
-RUN pnpm exec turbo run build --filter=${APP_NAME}...
+RUN pnpm exec turbo run build --filter=${PACKAGE_NAME}...
 
 
 # =============================
@@ -71,14 +72,16 @@ RUN pnpm exec turbo run build --filter=${APP_NAME}...
 # =============================
 FROM nginx:1.31.3-alpine AS runtime
 
-# Name of the app to serve
-ARG APP_NAME
+# Workspace path of the app being served, e.g. "apps/text-case-converter" -
+# used to locate the build output and nginx config, since it can differ
+# from PACKAGE_NAME (a scoped npm name isn't a valid filesystem path)
+ARG PACKAGE_PATH
 
 # Copy built static files from the build stage
-COPY --from=build /app/apps/${APP_NAME}/dist /usr/share/nginx/html
+COPY --from=build /app/${PACKAGE_PATH}/dist /usr/share/nginx/html
 
 # Copy the app's own Nginx server configuration for SPA routing
-COPY apps/${APP_NAME}/nginx.conf /etc/nginx/conf.d/default.conf
+COPY ${PACKAGE_PATH}/nginx.conf /etc/nginx/conf.d/default.conf
 
 # Expose port 80 for HTTP traffic
 EXPOSE 80
