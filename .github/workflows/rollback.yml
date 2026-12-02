@@ -4,12 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       app:
-        description: App or package Storybook to roll back
+        description: 'Image name to roll back, i.e. the package.json "name" published (e.g. "web" or "ui-storybook")'
         required: true
-        type: choice
-        options:
-          - web
-          - ui-storybook
+        type: string
       version:
         description: Version to roll back to (e.g. "1.2.3")
         required: true
